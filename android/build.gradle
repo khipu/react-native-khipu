@@ -174,7 +174,14 @@ dependencies {
   // ERROR a los pocos segundos, sin eventos; con la 2.28.7 las 95 clases quedan y el pago llega
   // a OK. La otra falla que corrige, asJson() con claves renombradas, no nos alcanza:
   // KhipuModuleImpl arma el resultado con los getters y claves fijas.
-  implementation 'com.khipu:khipu-client-android:2.28.7'
+  //
+  // 2.30.0 (IKW-1278) es la primera en Maven Central: ella y sus dependencias internas
+  // (com.khipu.khenshin:protocol y khenshin-java-securemessage) se resuelven con google() y
+  // mavenCentral(), y el comercio ya no necesita declarar el Nexus de Khipu. Las versiones
+  // anteriores siguen solo en el Nexus. No cambia la API: la sesión del SDK comparó el AAR
+  // contra 2.28.7 (mismas 291 clases, javap -public sin diferencias, mismo manifest y mismo
+  // proguard.txt). La 2.29.0 no existe: quedó como tag sin artefactos.
+  implementation 'com.khipu:khipu-client-android:2.30.0'
 
   // Test-only: never reaches the AAR merchants consume.
   testImplementation "junit:junit:4.13.2"
