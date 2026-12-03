@@ -57,13 +57,13 @@ def supportsNamespace() {
 }
 
 android {
-  // La *declaracion* del modulo depende de la arquitectura y la logica no:
-  //   src/main/java/com/khipu/KhipuModuleImpl.kt   -> la logica, una sola vez
-  //   src/newarch/java/com/khipu/KhipuModule.kt    -> extiende NativeKhipuSpec (codegen)
+  // The module's *declaration* depends on the architecture; its logic does not:
+  //   src/main/java/com/khipu/KhipuModuleImpl.kt   -> the logic, once
+  //   src/newarch/java/com/khipu/KhipuModule.kt    -> extends NativeKhipuSpec (codegen)
   //   src/oldarch/java/com/khipu/KhipuModule.kt    -> ReactContextBaseJavaModule + @ReactMethod
-  // Solo uno de los dos entra al compilador, elegido por el mismo predicado que
-  // decide si se aplica el plugin `com.facebook.react` (y por lo tanto si existe
-  // la clase generada). Sin esto, la arquitectura vieja muere con
+  // Only one of the two reaches the compiler, picked by the same predicate that
+  // decides whether the `com.facebook.react` plugin is applied (and therefore whether
+  // the generated class exists). Without this, the old architecture dies with
   // "Unresolved reference 'NativeKhipuSpec'".
   sourceSets.main.java.srcDirs += isNewArchitectureEnabled() ? ['src/newarch/java'] : ['src/oldarch/java']
 
@@ -107,13 +107,13 @@ android {
   }
 }
 
-// El plugin de Gradle de React Native fija el target de Java de este modulo por
-// encima del compileOptions de arriba: 11 en RN 0.72, 17 desde 0.73. Si no
-// fijamos ademas el de Kotlin, este toma por defecto la version del JDK de quien
-// compila y el build falla con "Inconsistent JVM-target compatibility detected".
-// Medido en RN 0.72.17 con JDK 17: Java quedaba en 11 y Kotlin en 17.
-// Por eso se resuelve en afterEvaluate, cuando React Native ya aplico el suyo,
-// en vez de fijar un numero que romperia la otra punta del rango soportado.
+// React Native's Gradle plugin sets this module's Java target over the
+// compileOptions above: 11 on RN 0.72, 17 from 0.73. If we do not also set the
+// Kotlin one, it defaults to the JDK version of whoever builds, and the build fails
+// with "Inconsistent JVM-target compatibility detected".
+// Measured on RN 0.72.17 with JDK 17: Java ended up at 11 and Kotlin at 17.
+// That is why it is resolved in afterEvaluate, once React Native has applied its
+// own, instead of pinning a number that would break the other end of the supported range.
 afterEvaluate {
   tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
     kotlinOptions {
@@ -135,52 +135,54 @@ dependencies {
   //noinspection GradleDynamicVersion
   implementation "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
-  // 2.28.5 o mas nuevo es obligatorio. Hasta 2.28.0 un mensaje de socket que no se
-  // pudiera deserializar explotaba en el hilo del socket SIN try/catch y mataba el
-  // proceso de la app del comercio. El guard llego en 2.28.1 (IKW-1232), 2.28.3
-  // incluyo OPERATION_WARNING entre los terminales (IKW-1237), y 2.28.4 hace que un
-  // terminal indescifrable llame a returnToApp(): recien ahi la promesa RESUELVE
-  // sola, con result="ERROR" y failureReason=null, en vez de dejar al pagador
-  // varado (IKW-1240). Verificado en el AAR publicado: runGuarded nombra
-  // returnToApp, que no estaba en 2.28.3.
+  // 2.28.5 or newer is required. Up to 2.28.0, a socket message that failed to
+  // deserialize blew up on the socket thread with NO try/catch and killed the
+  // merchant app's process. The guard arrived in 2.28.1 (IKW-1232), 2.28.3 added
+  // OPERATION_WARNING to the terminal events (IKW-1237), and 2.28.4 makes an
+  // undecipherable terminal call returnToApp(): only then does the promise RESOLVE
+  // on its own, with result="ERROR" and failureReason=null, instead of leaving the
+  // payer stranded (IKW-1240). Verified in the published AAR: runGuarded references
+  // returnToApp, which was not there in 2.28.3.
   //
-  // 2.28.5 cierra IKW-1247, que es el peor de la serie para nosotros: KhipuCookieJar
-  // guardaba las cookies en un HashSet sin sincronizar, y OkHttp lo llama desde varios
-  // hilos del Dispatcher a la vez. El ConcurrentModificationException corre en un hilo
-  // de fondo y NO esta atrapado, asi que mata el proceso. Cuando el proceso muere no
-  // hay callback ni excepcion: la promesa no resuelve NI rechaza, desaparece. Es el
-  // unico modo de falla conocido donde el puente no puede devolver nada, porque no
-  // queda proceso donde correr el reject.
-  // Verificado en el AAR publicado, con control diferencial contra 2.28.4:
+  // 2.28.5 closes IKW-1247, the worst of the series for us: KhipuCookieJar kept its
+  // cookies in an unsynchronized HashSet, and OkHttp calls it from several Dispatcher
+  // threads at once. The ConcurrentModificationException runs on a background thread
+  // and is NOT caught, so it kills the process. When the process dies there is no
+  // callback and no exception: the promise neither resolves NOR rejects, it vanishes.
+  // It is the only known failure mode where the bridge cannot return anything,
+  // because there is no process left to run the reject.
+  // Verified in the published AAR, with a differential check against 2.28.4:
   //   javap -p com/khipu/client/socket/KhipuCookieJar.class
   //     2.28.5: public synchronized void saveFromResponse(...)  / synchronized loadForRequest
-  //     2.28.4: public void saveFromResponse(...)               / sin synchronized
-  //   y en las DOS versiones persistToDisk y saveCookie siguen en `private final`,
-  //   que es el control positivo: el chequeo no esta marcando todo como sincronizado.
-  // OJO con el marcador intuitivo: contar `monitorenter` da 0 en la version ARREGLADA
-  // y seria un falso negativo. @Synchronized a nivel de metodo pone ACC_SYNCHRONIZED
-  // en el descriptor, no emite esa instruccion.
+  //     2.28.4: public void saveFromResponse(...)               / not synchronized
+  //   and in BOTH versions persistToDisk and saveCookie stay `private final`,
+  //   which is the positive control: the check is not flagging everything as synchronized.
+  // BEWARE of the intuitive marker: counting `monitorenter` gives 0 in the FIXED
+  // version and would be a false negative. Method-level @Synchronized sets
+  // ACC_SYNCHRONIZED on the descriptor; it does not emit that instruction.
   //
-  // 2.28.6 (IKW-1264) no cambia la API: el QR de una autorización se lee con ZXing en
-  // vez de ML Kit. En el APK del example (solo arm64-v8a) salen libbarhopper_v3.so y los
-  // modelos .tflite, y el contenido comprimido baja unos 6 MB. Se va también
-  // ACCESS_NETWORK_STATE, que llegaba al manifest del comercio por la telemetría de
-  // ML Kit. Ni el SDK ni este puente lo usan; una app que consulte ConnectivityManager
-  // tiene que declararlo ella misma.
+  // 2.28.6 (IKW-1264) does not change the API: authorization QR codes are read with
+  // ZXing instead of ML Kit. In the example APK (arm64-v8a only), libbarhopper_v3.so
+  // and the .tflite models are gone, and the compressed content drops by about 6 MB.
+  // ACCESS_NETWORK_STATE goes too; it reached the merchant's manifest through ML Kit's
+  // telemetry. Neither the SDK nor this bridge uses it; an app that queries
+  // ConnectivityManager has to declare it itself.
   //
-  // 2.28.7 (IKW-1266) trae sus reglas de R8 en el AAR; hasta la 2.28.6 el proguard.txt venía
-  // vacío. Medido en un release del example con R8 y sin reglas de Khipu en la app: con la
-  // 2.28.6, R8 elimina o renombra las clases de com.khipu.khenshin.protocol y el pago resuelve
-  // ERROR a los pocos segundos, sin eventos; con la 2.28.7 las 95 clases quedan y el pago llega
-  // a OK. La otra falla que corrige, asJson() con claves renombradas, no nos alcanza:
-  // KhipuModuleImpl arma el resultado con los getters y claves fijas.
+  // 2.28.7 (IKW-1266) ships its R8 rules in the AAR; up to 2.28.6 its proguard.txt was
+  // empty. Measured on a release build of the example with R8 and no Khipu rules in the
+  // app: with 2.28.6, R8 removes or renames the com.khipu.khenshin.protocol classes and
+  // the payment resolves ERROR within seconds, with no events; with 2.28.7 the 95
+  // classes stay and the payment reaches OK. The other bug it fixes, asJson() with
+  // renamed keys, does not affect us: KhipuModuleImpl builds the result from the
+  // getters, with fixed keys.
   //
-  // 2.30.0 (IKW-1278) es la primera en Maven Central: ella y sus dependencias internas
-  // (com.khipu.khenshin:protocol y khenshin-java-securemessage) se resuelven con google() y
-  // mavenCentral(), y el comercio ya no necesita declarar el Nexus de Khipu. Las versiones
-  // anteriores siguen solo en el Nexus. No cambia la API: la sesión del SDK comparó el AAR
-  // contra 2.28.7 (mismas 291 clases, javap -public sin diferencias, mismo manifest y mismo
-  // proguard.txt). La 2.29.0 no existe: quedó como tag sin artefactos.
+  // 2.30.0 (IKW-1278) is the first version on Maven Central: it and its internal
+  // dependencies (com.khipu.khenshin:protocol and khenshin-java-securemessage) resolve
+  // with google() and mavenCentral(), so merchants no longer need to declare Khipu's
+  // Nexus. Earlier versions are still only on the Nexus. The API does not change: the
+  // SDK maintainers compared the AAR against 2.28.7 (same 291 classes, no javap -public
+  // differences, same manifest and same proguard.txt). 2.29.0 does not exist: it was
+  // left as a tag with no artifacts.
   implementation 'com.khipu:khipu-client-android:2.30.0'
 
   // Test-only: never reaches the AAR merchants consume.
