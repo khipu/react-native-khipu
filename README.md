@@ -26,10 +26,10 @@ different reason: `BaseReactPackage` and `ReactModuleInfo.classIsTurboModule` do
 `react-android` 0.73, and the only alternative available there is deprecated upstream with a
 scheduled removal. If you are below 0.74 you need to upgrade React Native.
 
-### 1. Add the Khipu repository
+### 1. Check `compileSdk` and the Kotlin plugin
 
-Add it to the `allprojects` section of `android/build.gradle`. While you are there, check that
-`compileSdk` and the Kotlin plugin version meet the requirements above:
+In `android/build.gradle`, check that `compileSdk` and the Kotlin plugin version meet the
+requirements above:
 
 ```groovy
 buildscript {
@@ -52,17 +52,27 @@ buildscript {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21")
     }
 }
+```
 
+Kotlin 2.0.21 is the floor because the Android SDK (`com.khipu:khipu-client-android`) is compiled
+with it and uses `org.jetbrains.kotlin.plugin.compose`, which only exists from Kotlin 2.0 onwards.
+Below `compileSdk 34` the build fails at `:app:checkDebugAarMetadata`.
+
+There is no repository to add. Since 4.0.3, which ships Android SDK 2.30.0, the SDK is published
+on Maven Central, and React Native projects already resolve dependencies from there. If you added
+Khipu's repository for an older version, you can remove it.
+
+On 4.0.2 or older, the SDK version this module pins is only available in Khipu's repository. Add
+it to the `allprojects` section of `android/build.gradle`, or the build fails with `Could not find
+com.khipu:khipu-client-android`:
+
+```groovy
 allprojects {
     repositories {
         maven { url = 'https://dev.khipu.com/nexus/content/repositories/khenshin' }
     }
 }
 ```
-
-Kotlin 2.0.21 is the floor because the Android SDK (`com.khipu:khipu-client-android`) is compiled
-with it and uses `org.jetbrains.kotlin.plugin.compose`, which only exists from Kotlin 2.0 onwards.
-Below `compileSdk 34` the build fails at `:app:checkDebugAarMetadata`.
 
 ### 2. Apply the Kotlin plugin
 
