@@ -183,7 +183,14 @@ dependencies {
   // SDK maintainers compared the AAR against 2.28.7 (same 291 classes, no javap -public
   // differences, same manifest and same proguard.txt). 2.29.0 does not exist: it was
   // left as a tag with no artifacts.
-  implementation 'com.khipu:khipu-client-android:2.30.0'
+  //
+  // 2.30.1 improves how a payment resumes when Android kills the app's process. From
+  // this version on the SDK is published only on Maven Central, no longer on the Nexus.
+  // The API this module uses does not change: javap -public against 2.30.0 shows no
+  // differences in getKhipuLauncherIntent, KhipuOptions, KhipuColors, KhipuResult (and
+  // its constructors) or KHIPU_RESULT_EXTRA. The other changes are in classes this
+  // module does not use; same manifest and same proguard.txt.
+  implementation 'com.khipu:khipu-client-android:2.30.1'
 
   // Test-only: never reaches the AAR merchants consume.
   testImplementation "junit:junit:4.13.2"
